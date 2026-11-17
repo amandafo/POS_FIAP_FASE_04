@@ -128,4 +128,4 @@ data:
     \                 \"refId\":  \"A\",\n                                       \
     \    \"legendFormat\":  \"{{service_name}} {{pod}}\"\n                       \
     \                }\n                                   ]\n                   }\n\
-    \               ]\n}"
+    \               ]\n}\n"
