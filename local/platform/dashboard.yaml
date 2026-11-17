@@ -1,0 +1,131 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: togglemaster-dashboard
+  namespace: observability
+  labels:
+    grafana_dashboard: '1'
+data:
+  togglemaster.json: "{\n    \"uid\":  \"togglemaster-fase04\",\n    \"title\":  \"\
+    ToggleMaster \u2014 Fase 4\",\n    \"schemaVersion\":  39,\n    \"version\": \
+    \ 1,\n    \"refresh\":  \"5s\",\n    \"time\":  {\n                 \"from\":\
+    \  \"now-15m\",\n                 \"to\":  \"now\"\n             },\n    \"panels\"\
+    :  [\n                   {\n                       \"id\":  1,\n             \
+    \          \"title\":  \"CPU dos pods (cores)\",\n                       \"type\"\
+    :  \"timeseries\",\n                       \"datasource\":  {\n              \
+    \                            \"type\":  \"prometheus\",\n                    \
+    \                      \"uid\":  \"prometheus\"\n                            \
+    \          },\n                       \"gridPos\":  {\n                      \
+    \                 \"x\":  0,\n                                       \"y\":  0,\n\
+    \                                       \"w\":  12,\n                        \
+    \               \"h\":  8\n                                   },\n           \
+    \            \"targets\":  [\n                                       {\n     \
+    \                                      \"expr\":  \"sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\\\
+    \"togglemaster\\\",container!=\\\"\\\"}[2m]))\",\n                           \
+    \                \"refId\":  \"A\",\n                                        \
+    \   \"legendFormat\":  \"{{service_name}} {{pod}}\"\n                        \
+    \               }\n                                   ]\n                   },\n\
+    \                   {\n                       \"id\":  2,\n                  \
+    \     \"title\":  \"Mem\xF3ria dos pods\",\n                       \"type\": \
+    \ \"timeseries\",\n                       \"datasource\":  {\n               \
+    \                           \"type\":  \"prometheus\",\n                     \
+    \                     \"uid\":  \"prometheus\"\n                             \
+    \         },\n                       \"gridPos\":  {\n                       \
+    \                \"x\":  12,\n                                       \"y\":  0,\n\
+    \                                       \"w\":  12,\n                        \
+    \               \"h\":  8\n                                   },\n           \
+    \            \"targets\":  [\n                                       {\n     \
+    \                                      \"expr\":  \"sum by (pod) (container_memory_working_set_bytes{namespace=\\\
+    \"togglemaster\\\",container!=\\\"\\\"})\",\n                                \
+    \           \"refId\":  \"A\",\n                                           \"\
+    legendFormat\":  \"{{service_name}} {{pod}}\"\n                              \
+    \         }\n                                   ],\n                       \"\
+    fieldConfig\":  {\n                                           \"defaults\":  {\n\
+    \                                                            \"unit\":  \"bytes\"\
+    \n                                                        }\n                \
+    \                       }\n                   },\n                   {\n     \
+    \                  \"id\":  3,\n                       \"title\":  \"Requisi\xE7\
+    \xF5es por segundo\",\n                       \"type\":  \"timeseries\",\n   \
+    \                    \"datasource\":  {\n                                    \
+    \      \"type\":  \"prometheus\",\n                                          \"\
+    uid\":  \"prometheus\"\n                                      },\n           \
+    \            \"gridPos\":  {\n                                       \"x\":  0,\n\
+    \                                       \"y\":  8,\n                         \
+    \              \"w\":  12,\n                                       \"h\":  8\n\
+    \                                   },\n                       \"targets\":  [\n\
+    \                                       {\n                                  \
+    \         \"expr\":  \"sum by (service_name) (rate(app_http_requests_total[1m]))\"\
+    ,\n                                           \"refId\":  \"A\",\n           \
+    \                                \"legendFormat\":  \"{{service_name}} {{pod}}\"\
+    \n                                       }\n                                 \
+    \  ]\n                   },\n                   {\n                       \"id\"\
+    :  4,\n                       \"title\":  \"Erros HTTP 5xx (%)\",\n          \
+    \             \"type\":  \"timeseries\",\n                       \"datasource\"\
+    :  {\n                                          \"type\":  \"prometheus\",\n \
+    \                                         \"uid\":  \"prometheus\"\n         \
+    \                             },\n                       \"gridPos\":  {\n   \
+    \                                    \"x\":  12,\n                           \
+    \            \"y\":  8,\n                                       \"w\":  12,\n\
+    \                                       \"h\":  8\n                          \
+    \         },\n                       \"targets\":  [\n                       \
+    \                {\n                                           \"expr\":  \"100\
+    \ * (sum by (service_name) (rate(app_http_requests_total{status_code=~\\\"5..\\\
+    \"}[1m])) or 0 * sum by (service_name) (rate(app_http_requests_total[1m]))) /\
+    \ clamp_min(sum by (service_name) (rate(app_http_requests_total[1m])),0.001)\"\
+    ,\n                                           \"refId\":  \"A\",\n           \
+    \                                \"legendFormat\":  \"{{service_name}} {{pod}}\"\
+    \n                                       }\n                                 \
+    \  ],\n                       \"fieldConfig\":  {\n                          \
+    \                 \"defaults\":  {\n                                         \
+    \                   \"unit\":  \"percent\"\n                                 \
+    \                       }\n                                       }\n        \
+    \           },\n                   {\n                       \"id\":  5,\n   \
+    \                    \"title\":  \"Lat\xEAncia p95\",\n                      \
+    \ \"type\":  \"timeseries\",\n                       \"datasource\":  {\n    \
+    \                                      \"type\":  \"prometheus\",\n          \
+    \                                \"uid\":  \"prometheus\"\n                  \
+    \                    },\n                       \"gridPos\":  {\n            \
+    \                           \"x\":  0,\n                                     \
+    \  \"y\":  16,\n                                       \"w\":  12,\n         \
+    \                              \"h\":  8\n                                   },\n\
+    \                       \"targets\":  [\n                                    \
+    \   {\n                                           \"expr\":  \"histogram_quantile(0.95,\
+    \ sum by (le,service_name) (rate(app_http_duration_seconds_bucket[2m])))\",\n\
+    \                                           \"refId\":  \"A\",\n             \
+    \                              \"legendFormat\":  \"{{service_name}} {{pod}}\"\
+    \n                                       }\n                                 \
+    \  ],\n                       \"fieldConfig\":  {\n                          \
+    \                 \"defaults\":  {\n                                         \
+    \                   \"unit\":  \"s\"\n                                       \
+    \                 }\n                                       }\n              \
+    \     },\n                   {\n                       \"id\":  6,\n         \
+    \              \"title\":  \"Alertas disparados\",\n                       \"\
+    type\":  \"timeseries\",\n                       \"datasource\":  {\n        \
+    \                                  \"type\":  \"prometheus\",\n              \
+    \                            \"uid\":  \"prometheus\"\n                      \
+    \                },\n                       \"gridPos\":  {\n                \
+    \                       \"x\":  12,\n                                       \"\
+    y\":  16,\n                                       \"w\":  12,\n              \
+    \                         \"h\":  8\n                                   },\n \
+    \                      \"targets\":  [\n                                     \
+    \  {\n                                           \"expr\":  \"ALERTS{alertstate=\\\
+    \"firing\\\",alertname=\\\"ToggleMasterHighErrorRate\\\"} or vector(0)\",\n  \
+    \                                         \"refId\":  \"A\",\n               \
+    \                            \"legendFormat\":  \"{{service_name}} {{pod}}\"\n\
+    \                                       }\n                                  \
+    \ ]\n                   },\n                   {\n                       \"id\"\
+    :  7,\n                       \"title\":  \"Logs dos cont\xEAineres (ative Live\
+    \ no Explore)\",\n                       \"type\":  \"logs\",\n              \
+    \         \"datasource\":  {\n                                          \"type\"\
+    :  \"loki\",\n                                          \"uid\":  \"loki\"\n \
+    \                                     },\n                       \"gridPos\":\
+    \  {\n                                       \"x\":  0,\n                    \
+    \                   \"y\":  24,\n                                       \"w\"\
+    :  12,\n                                       \"h\":  8\n                   \
+    \                },\n                       \"targets\":  [\n                \
+    \                       {\n                                           \"expr\"\
+    :  \"{k8s_namespace_name=\\\"togglemaster\\\"}\",\n                          \
+    \                 \"refId\":  \"A\",\n                                       \
+    \    \"legendFormat\":  \"{{service_name}} {{pod}}\"\n                       \
+    \                }\n                                   ]\n                   }\n\
+    \               ]\n}"

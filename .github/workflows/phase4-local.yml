@@ -1,0 +1,62 @@
+name: Phase 4 - Local DevSecOps
+on:
+  pull_request:
+  push:
+    branches: [main, fase-04-local]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version: '1.26.x'}
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.11'}
+      - uses: hashicorp/setup-terraform@v3
+        with: {terraform_version: '1.13.3'}
+      - uses: azure/setup-kubectl@v4
+        with: {version: 'v1.35.0'}
+      - name: IaC, unit tests and manifest rendering
+        run: |
+          terraform -chdir=infra-local init -backend=false -input=false
+          bash scripts/local/check.sh
+      - name: Lint and SAST
+        run: |
+          .local/venv/bin/pip install bandit
+          .local/venv/bin/ruff check flag-service targeting-service analytics-service remediation --exclude test_app.py
+          .local/venv/bin/bandit -q -r flag-service targeting-service analytics-service remediation -x '*/tests/*,*/test_app.py'
+          test -z "$(gofmt -l auth-service evaluation-service)"
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.22.10
+          (cd auth-service && go vet ./... && gosec -quiet -severity medium -confidence medium ./...)
+          (cd evaluation-service && go vet ./... && gosec -quiet -severity medium -confidence medium ./...)
+      - name: Dependency scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          skip-dirs: .local
+  images:
+    runs-on: ubuntu-latest
+    needs: validate
+    strategy:
+      matrix:
+        service: [auth-service, flag-service, targeting-service, evaluation-service, analytics-service, remediation]
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t togglemaster/${{ matrix.service }}:${{ github.sha }} ${{ matrix.service }}
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: togglemaster/${{ matrix.service }}:${{ github.sha }}
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+      # Publishing is intentionally a separate future step. Local CD is executed
+      # through scripts/local/pipeline.sh, with ArgoCD reconciling the local Git.

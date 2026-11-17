@@ -1,0 +1,3 @@
+resources:
+  - applications.yaml
+  - metrics-server.yaml

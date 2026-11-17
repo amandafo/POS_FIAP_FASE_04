@@ -1,0 +1,279 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: togglemaster
+data:
+  init.sql: "CREATE DATABASE auth_db;\nCREATE DATABASE flags_db;\nCREATE DATABASE\
+    \ targeting_db;\n\\connect auth_db\nCREATE TABLE IF NOT EXISTS api_keys (\n  \
+    \  id SERIAL PRIMARY KEY,\n    name VARCHAR(100) NOT NULL,\n\n    -- key_hash\
+    \ armazena o hash SHA-256 da chave, que tem 64 caracteres hexadecimais\n    key_hash\
+    \ VARCHAR(64) NOT NULL UNIQUE,\n\n    is_active BOOLEAN DEFAULT true,\n    created_at\
+    \ TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP\n);\n\nINSERT INTO api_keys\
+    \ (name, key_hash)\nVALUES ('dev-service-key', '2e578016fea003ec4d25057d13307a6762e2ca7e4e22b93b0fcbdf67faccfb60')\n\
+    ON CONFLICT (key_hash) DO NOTHING;\n\n\\connect flags_db\nCREATE TABLE IF NOT\
+    \ EXISTS flags (\n    id SERIAL PRIMARY KEY,\n\n    -- 'name' \xE9 a chave de\
+    \ neg\xF3cio \xFAnica (ex: 'enable-new-checkout')\n    name VARCHAR(100) UNIQUE\
+    \ NOT NULL,\n\n    description TEXT,\n\n    -- Este \xE9 o 'kill switch' global.\
+    \ Se for false, a flag est\xE1 desativada para todos.\n    is_enabled BOOLEAN\
+    \ NOT NULL DEFAULT false,\n\n    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,\n\
+    \    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP\n);\n\n-- Opcional,\
+    \ mas boa pr\xE1tica: Trigger para atualizar 'updated_at' automaticamente\nCREATE\
+    \ OR REPLACE FUNCTION trigger_set_timestamp()\nRETURNS TRIGGER AS $$\nBEGIN\n\
+    \  NEW.updated_at = NOW();\n  RETURN NEW;\nEND;\n$$ LANGUAGE plpgsql;\n\n-- Remove\
+    \ o trigger se j\xE1 existir, para evitar erro na recria\xE7\xE3o\nDROP TRIGGER\
+    \ IF EXISTS set_timestamp ON flags;\n\nCREATE TRIGGER set_timestamp\nBEFORE UPDATE\
+    \ ON flags\nFOR EACH ROW\nEXECUTE PROCEDURE trigger_set_timestamp();\n\\connect\
+    \ targeting_db\nCREATE TABLE IF NOT EXISTS targeting_rules (\n    id SERIAL PRIMARY\
+    \ KEY,\n\n    -- 'flag_name' \xE9 a chave de neg\xF3cio \xFAnica.\n    -- Cada\
+    \ flag pode ter no m\xE1ximo UMA regra de segmenta\xE7\xE3o.\n    flag_name VARCHAR(100)\
+    \ UNIQUE NOT NULL,\n\n    -- Se a regra de segmenta\xE7\xE3o em si est\xE1 ativa\
+    \ ou n\xE3o\n    is_enabled BOOLEAN NOT NULL DEFAULT true,\n\n    -- Armazena\
+    \ a l\xF3gica da regra como um JSON.\n    -- Ex: {\"type\": \"PERCENTAGE\", \"\
+    value\": 50}\n    -- Ex: {\"type\": \"USER_LIST\", \"values\": [\"u1\", \"u2\"\
+    ]}\n    rules JSONB NOT NULL,\n\n    created_at TIMESTAMP WITH TIME ZONE DEFAULT\
+    \ CURRENT_TIMESTAMP,\n    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP\n\
+    );\n\n-- Trigger para atualizar 'updated_at' automaticamente (igual ao do flag-service)\n\
+    CREATE OR REPLACE FUNCTION trigger_set_timestamp()\nRETURNS TRIGGER AS $$\nBEGIN\n\
+    \  NEW.updated_at = NOW();\n  RETURN NEW;\nEND;\n$$ LANGUAGE plpgsql;\n\nDROP\
+    \ TRIGGER IF EXISTS set_timestamp ON targeting_rules;\n\nCREATE TRIGGER set_timestamp\n\
+    BEFORE UPDATE ON targeting_rules\nFOR EACH ROW\nEXECUTE PROCEDURE trigger_set_timestamp();"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-data
+  namespace: togglemaster
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: togglemaster
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:16-alpine
+        ports:
+        - containerPort: 5432
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
+        env:
+        - name: POSTGRES_USER
+          value: togglemaster
+        - name: POSTGRES_DB
+          value: postgres
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: local-secrets
+              key: POSTGRES_PASSWORD
+        volumeMounts:
+        - name: init
+          mountPath: /docker-entrypoint-initdb.d
+        - name: data
+          mountPath: /var/lib/postgresql/data
+        readinessProbe:
+          tcpSocket:
+            port: 5432
+          initialDelaySeconds: 5
+          periodSeconds: 5
+      volumes:
+      - name: init
+        configMap:
+          name: postgres-init
+      - name: data
+        persistentVolumeClaim:
+          claimName: postgres-data
+  strategy:
+    type: Recreate
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: togglemaster
+spec:
+  selector:
+    app: postgres
+  ports:
+  - name: http
+    port: 5432
+    targetPort: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: togglemaster
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+      - name: redis
+        image: redis:7-alpine
+        ports:
+        - containerPort: 6379
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
+        readinessProbe:
+          tcpSocket:
+            port: 6379
+          initialDelaySeconds: 5
+          periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: togglemaster
+spec:
+  selector:
+    app: redis
+  ports:
+  - name: http
+    port: 6379
+    targetPort: 6379
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: elasticmq
+  namespace: togglemaster
+data:
+  elasticmq.conf: "include classpath(\"application.conf\")\n\nqueues {\n  togglemaster-events\
+    \ {\n    defaultVisibilityTimeout = 10 seconds\n    delay = 0 seconds\n    receiveMessageWait\
+    \ = 0 seconds\n  }\n}\n"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sqs
+  namespace: togglemaster
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sqs
+  template:
+    metadata:
+      labels:
+        app: sqs
+    spec:
+      containers:
+      - name: sqs
+        image: softwaremill/elasticmq-native:1.6.6
+        ports:
+        - containerPort: 9324
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
+        volumeMounts:
+        - name: config
+          mountPath: /opt/elasticmq.conf
+          subPath: elasticmq.conf
+        readinessProbe:
+          tcpSocket:
+            port: 9324
+          initialDelaySeconds: 5
+          periodSeconds: 5
+      volumes:
+      - name: config
+        configMap:
+          name: elasticmq
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sqs
+  namespace: togglemaster
+spec:
+  selector:
+    app: sqs
+  ports:
+  - name: http
+    port: 9324
+    targetPort: 9324
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dynamodb
+  namespace: togglemaster
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dynamodb
+  template:
+    metadata:
+      labels:
+        app: dynamodb
+    spec:
+      containers:
+      - name: dynamodb
+        image: amazon/dynamodb-local:2.5.2
+        ports:
+        - containerPort: 8000
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
+        args:
+        - -jar
+        - DynamoDBLocal.jar
+        - -sharedDb
+        - -inMemory
+        readinessProbe:
+          tcpSocket:
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dynamodb
+  namespace: togglemaster
+spec:
+  selector:
+    app: dynamodb
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000

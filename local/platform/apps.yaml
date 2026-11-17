@@ -1,0 +1,486 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  namespace: togglemaster
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: auth-service
+  template:
+    metadata:
+      labels:
+        app: auth-service
+    spec:
+      containers:
+      - name: auth-service
+        image: togglemaster/auth-service:c6bc31e5d63b1cf06e00
+        ports:
+        - containerPort: 8001
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
+        env:
+        - name: PORT
+          value: '8001'
+        - name: OTEL_SERVICE_NAME
+          value: auth-service
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-collector.observability:4318
+        - name: OTEL_EXPORTER_OTLP_PROTOCOL
+          value: http/protobuf
+        - name: AWS_REGION
+          value: us-east-1
+        - name: AWS_ACCESS_KEY_ID
+          value: local
+        - name: AWS_SECRET_ACCESS_KEY
+          value: local
+        - name: AWS_SQS_URL
+          value: http://sqs:9324/000000000000/togglemaster-events
+        - name: AWS_SQS_ENDPOINT_URL
+          value: http://sqs:9324
+        - name: AWS_DYNAMODB_TABLE
+          value: ToggleMasterAnalytics
+        - name: AWS_DYNAMODB_ENDPOINT_URL
+          value: http://dynamodb:8000
+        - name: AUTH_SERVICE_URL
+          value: http://auth-service:8001
+        - name: FLAG_SERVICE_URL
+          value: http://flag-service:8002
+        - name: TARGETING_SERVICE_URL
+          value: http://targeting-service:8003
+        - name: REDIS_URL
+          value: redis://redis:6379
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: local-secrets
+              key: AUTH_DATABASE_URL
+        imagePullPolicy: IfNotPresent
+        envFrom:
+        - secretRef:
+            name: local-secrets
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8001
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8001
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          runAsNonRoot: true
+          runAsUser: 10001
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-service
+  namespace: togglemaster
+spec:
+  selector:
+    app: auth-service
+  ports:
+  - name: http
+    port: 8001
+    targetPort: 8001
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flag-service
+  namespace: togglemaster
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: flag-service
+  template:
+    metadata:
+      labels:
+        app: flag-service
+    spec:
+      containers:
+      - name: flag-service
+        image: togglemaster/flag-service:b0c66f21f2ad0af55f97
+        ports:
+        - containerPort: 8002
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
+        env:
+        - name: PORT
+          value: '8002'
+        - name: OTEL_SERVICE_NAME
+          value: flag-service
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-collector.observability:4318
+        - name: OTEL_EXPORTER_OTLP_PROTOCOL
+          value: http/protobuf
+        - name: AWS_REGION
+          value: us-east-1
+        - name: AWS_ACCESS_KEY_ID
+          value: local
+        - name: AWS_SECRET_ACCESS_KEY
+          value: local
+        - name: AWS_SQS_URL
+          value: http://sqs:9324/000000000000/togglemaster-events
+        - name: AWS_SQS_ENDPOINT_URL
+          value: http://sqs:9324
+        - name: AWS_DYNAMODB_TABLE
+          value: ToggleMasterAnalytics
+        - name: AWS_DYNAMODB_ENDPOINT_URL
+          value: http://dynamodb:8000
+        - name: AUTH_SERVICE_URL
+          value: http://auth-service:8001
+        - name: FLAG_SERVICE_URL
+          value: http://flag-service:8002
+        - name: TARGETING_SERVICE_URL
+          value: http://targeting-service:8003
+        - name: REDIS_URL
+          value: redis://redis:6379
+        - name: ENABLE_FAULT_INJECTION
+          value: 'true'
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: local-secrets
+              key: FLAG_DATABASE_URL
+        imagePullPolicy: IfNotPresent
+        envFrom:
+        - secretRef:
+            name: local-secrets
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8002
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8002
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          runAsNonRoot: true
+          runAsUser: 10001
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flag-service
+  namespace: togglemaster
+spec:
+  selector:
+    app: flag-service
+  ports:
+  - name: http
+    port: 8002
+    targetPort: 8002
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: targeting-service
+  namespace: togglemaster
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: targeting-service
+  template:
+    metadata:
+      labels:
+        app: targeting-service
+    spec:
+      containers:
+      - name: targeting-service
+        image: togglemaster/targeting-service:24e7e7fc82875149498c
+        ports:
+        - containerPort: 8003
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
+        env:
+        - name: PORT
+          value: '8003'
+        - name: OTEL_SERVICE_NAME
+          value: targeting-service
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-collector.observability:4318
+        - name: OTEL_EXPORTER_OTLP_PROTOCOL
+          value: http/protobuf
+        - name: AWS_REGION
+          value: us-east-1
+        - name: AWS_ACCESS_KEY_ID
+          value: local
+        - name: AWS_SECRET_ACCESS_KEY
+          value: local
+        - name: AWS_SQS_URL
+          value: http://sqs:9324/000000000000/togglemaster-events
+        - name: AWS_SQS_ENDPOINT_URL
+          value: http://sqs:9324
+        - name: AWS_DYNAMODB_TABLE
+          value: ToggleMasterAnalytics
+        - name: AWS_DYNAMODB_ENDPOINT_URL
+          value: http://dynamodb:8000
+        - name: AUTH_SERVICE_URL
+          value: http://auth-service:8001
+        - name: FLAG_SERVICE_URL
+          value: http://flag-service:8002
+        - name: TARGETING_SERVICE_URL
+          value: http://targeting-service:8003
+        - name: REDIS_URL
+          value: redis://redis:6379
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: local-secrets
+              key: TARGETING_DATABASE_URL
+        imagePullPolicy: IfNotPresent
+        envFrom:
+        - secretRef:
+            name: local-secrets
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8003
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8003
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          runAsNonRoot: true
+          runAsUser: 10001
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: targeting-service
+  namespace: togglemaster
+spec:
+  selector:
+    app: targeting-service
+  ports:
+  - name: http
+    port: 8003
+    targetPort: 8003
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: evaluation-service
+  namespace: togglemaster
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: evaluation-service
+  template:
+    metadata:
+      labels:
+        app: evaluation-service
+    spec:
+      containers:
+      - name: evaluation-service
+        image: togglemaster/evaluation-service:edccc0a9ca1c72e7ef0b
+        ports:
+        - containerPort: 8004
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
+        env:
+        - name: PORT
+          value: '8004'
+        - name: OTEL_SERVICE_NAME
+          value: evaluation-service
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-collector.observability:4318
+        - name: OTEL_EXPORTER_OTLP_PROTOCOL
+          value: http/protobuf
+        - name: AWS_REGION
+          value: us-east-1
+        - name: AWS_ACCESS_KEY_ID
+          value: local
+        - name: AWS_SECRET_ACCESS_KEY
+          value: local
+        - name: AWS_SQS_URL
+          value: http://sqs:9324/000000000000/togglemaster-events
+        - name: AWS_SQS_ENDPOINT_URL
+          value: http://sqs:9324
+        - name: AWS_DYNAMODB_TABLE
+          value: ToggleMasterAnalytics
+        - name: AWS_DYNAMODB_ENDPOINT_URL
+          value: http://dynamodb:8000
+        - name: AUTH_SERVICE_URL
+          value: http://auth-service:8001
+        - name: FLAG_SERVICE_URL
+          value: http://flag-service:8002
+        - name: TARGETING_SERVICE_URL
+          value: http://targeting-service:8003
+        - name: REDIS_URL
+          value: redis://redis:6379
+        imagePullPolicy: IfNotPresent
+        envFrom:
+        - secretRef:
+            name: local-secrets
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8004
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8004
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          runAsNonRoot: true
+          runAsUser: 10001
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: evaluation-service
+  namespace: togglemaster
+spec:
+  selector:
+    app: evaluation-service
+  ports:
+  - name: http
+    port: 8004
+    targetPort: 8004
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analytics-service
+  namespace: togglemaster
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: analytics-service
+  template:
+    metadata:
+      labels:
+        app: analytics-service
+    spec:
+      containers:
+      - name: analytics-service
+        image: togglemaster/analytics-service:65cd51a5bb6286dae065
+        ports:
+        - containerPort: 8005
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
+        env:
+        - name: PORT
+          value: '8005'
+        - name: OTEL_SERVICE_NAME
+          value: analytics-service
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-collector.observability:4318
+        - name: OTEL_EXPORTER_OTLP_PROTOCOL
+          value: http/protobuf
+        - name: AWS_REGION
+          value: us-east-1
+        - name: AWS_ACCESS_KEY_ID
+          value: local
+        - name: AWS_SECRET_ACCESS_KEY
+          value: local
+        - name: AWS_SQS_URL
+          value: http://sqs:9324/000000000000/togglemaster-events
+        - name: AWS_SQS_ENDPOINT_URL
+          value: http://sqs:9324
+        - name: AWS_DYNAMODB_TABLE
+          value: ToggleMasterAnalytics
+        - name: AWS_DYNAMODB_ENDPOINT_URL
+          value: http://dynamodb:8000
+        - name: AUTH_SERVICE_URL
+          value: http://auth-service:8001
+        - name: FLAG_SERVICE_URL
+          value: http://flag-service:8002
+        - name: TARGETING_SERVICE_URL
+          value: http://targeting-service:8003
+        - name: REDIS_URL
+          value: redis://redis:6379
+        imagePullPolicy: IfNotPresent
+        envFrom:
+        - secretRef:
+            name: local-secrets
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8005
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8005
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          runAsNonRoot: true
+          runAsUser: 10001
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: analytics-service
+  namespace: togglemaster
+spec:
+  selector:
+    app: analytics-service
+  ports:
+  - name: http
+    port: 8005
+    targetPort: 8005

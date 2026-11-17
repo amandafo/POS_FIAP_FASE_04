@@ -1,0 +1,182 @@
+{
+    "uid":  "togglemaster-fase04",
+    "title":  "ToggleMaster — Fase 4",
+    "schemaVersion":  39,
+    "version":  1,
+    "refresh":  "5s",
+    "time":  {
+                 "from":  "now-15m",
+                 "to":  "now"
+             },
+    "panels":  [
+                   {
+                       "id":  1,
+                       "title":  "CPU dos pods (cores)",
+                       "type":  "timeseries",
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  0,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "expr":  "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"togglemaster\",container!=\"\"}[2m]))",
+                                           "refId":  "A",
+                                           "legendFormat":  "{{service_name}} {{pod}}"
+                                       }
+                                   ]
+                   },
+                   {
+                       "id":  2,
+                       "title":  "Memória dos pods",
+                       "type":  "timeseries",
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  0,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "expr":  "sum by (pod) (container_memory_working_set_bytes{namespace=\"togglemaster\",container!=\"\"})",
+                                           "refId":  "A",
+                                           "legendFormat":  "{{service_name}} {{pod}}"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "bytes"
+                                                        }
+                                       }
+                   },
+                   {
+                       "id":  3,
+                       "title":  "Requisições por segundo",
+                       "type":  "timeseries",
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  8,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "expr":  "sum by (service_name) (rate(app_http_requests_total[1m]))",
+                                           "refId":  "A",
+                                           "legendFormat":  "{{service_name}} {{pod}}"
+                                       }
+                                   ]
+                   },
+                   {
+                       "id":  4,
+                       "title":  "Erros HTTP 5xx (%)",
+                       "type":  "timeseries",
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  8,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "expr":  "100 * (sum by (service_name) (rate(app_http_requests_total{status_code=~\"5..\"}[1m])) or 0 * sum by (service_name) (rate(app_http_requests_total[1m]))) / clamp_min(sum by (service_name) (rate(app_http_requests_total[1m])),0.001)",
+                                           "refId":  "A",
+                                           "legendFormat":  "{{service_name}} {{pod}}"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "percent"
+                                                        }
+                                       }
+                   },
+                   {
+                       "id":  5,
+                       "title":  "Latência p95",
+                       "type":  "timeseries",
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  16,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "expr":  "histogram_quantile(0.95, sum by (le,service_name) (rate(app_http_duration_seconds_bucket[2m])))",
+                                           "refId":  "A",
+                                           "legendFormat":  "{{service_name}} {{pod}}"
+                                       }
+                                   ],
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "s"
+                                                        }
+                                       }
+                   },
+                   {
+                       "id":  6,
+                       "title":  "Alertas disparados",
+                       "type":  "timeseries",
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "prometheus"
+                                      },
+                       "gridPos":  {
+                                       "x":  12,
+                                       "y":  16,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "expr":  "ALERTS{alertstate=\"firing\",alertname=\"ToggleMasterHighErrorRate\"} or vector(0)",
+                                           "refId":  "A",
+                                           "legendFormat":  "{{service_name}} {{pod}}"
+                                       }
+                                   ]
+                   },
+                   {
+                       "id":  7,
+                       "title":  "Logs dos contêineres (ative Live no Explore)",
+                       "type":  "logs",
+                       "datasource":  {
+                                          "type":  "loki",
+                                          "uid":  "loki"
+                                      },
+                       "gridPos":  {
+                                       "x":  0,
+                                       "y":  24,
+                                       "w":  12,
+                                       "h":  8
+                                   },
+                       "targets":  [
+                                       {
+                                           "expr":  "{k8s_namespace_name=\"togglemaster\"}",
+                                           "refId":  "A",
+                                           "legendFormat":  "{{service_name}} {{pod}}"
+                                       }
+                                   ]
+                   }
+               ]
+}

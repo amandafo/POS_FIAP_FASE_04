@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: git-http
+  namespace: argocd
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: git-http
+  template:
+    metadata:
+      labels:
+        app: git-http
+    spec:
+      containers:
+      - name: git-http
+        image: togglemaster/git-http:local
+        ports:
+        - containerPort: 8080
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
+        volumeMounts:
+        - name: repo
+          mountPath: /git
+          readOnly: true
+      volumes:
+      - name: repo
+        hostPath:
+          path: /local-git
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: git-http
+  namespace: argocd
+spec:
+  selector:
+    app: git-http
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080

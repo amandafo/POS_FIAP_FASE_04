@@ -1,0 +1,212 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-gateway
+  namespace: observability
+data:
+  config.yaml: "receivers:\n  otlp:\n    protocols:\n      grpc:\n        endpoint:\
+    \ 0.0.0.0:4317\n      http:\n        endpoint: 0.0.0.0:4318\nprocessors:\n  memory_limiter:\n\
+    \    check_interval: 1s\n    limit_mib: 256\n    spike_limit_mib: 64\n  batch:\n\
+    \    timeout: 5s\nconnectors:\n  servicegraph:\n    dimensions:\n    - service.namespace\n\
+    exporters:\n  prometheus:\n    endpoint: 0.0.0.0:8889\n    resource_to_telemetry_conversion:\n\
+    \      enabled: false\n  otlphttp/loki:\n    endpoint: http://loki.observability:3100/otlp\n\
+    \  otlp/tempo:\n    endpoint: tempo.observability:4317\n    tls:\n      insecure:\
+    \ true\nservice:\n  pipelines:\n    traces:\n      receivers:\n      - otlp\n\
+    \      processors:\n      - memory_limiter\n      - batch\n      exporters:\n\
+    \      - otlp/tempo\n      - servicegraph\n    metrics:\n      receivers:\n  \
+    \    - otlp\n      - servicegraph\n      processors:\n      - memory_limiter\n\
+    \      - batch\n      exporters:\n      - prometheus\n    logs:\n      receivers:\n\
+    \      - otlp\n      processors:\n      - memory_limiter\n      - batch\n    \
+    \  exporters:\n      - otlphttp/loki\n"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-collector
+  namespace: observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: otel-collector
+  template:
+    metadata:
+      labels:
+        app: otel-collector
+      annotations:
+        checksum/config: 9bf7d6b1f8ba4907ee61618cb923b1312b286f8bc76f7455ecc1798a65ab8b4d
+    spec:
+      containers:
+      - name: otel-collector
+        image: otel/opentelemetry-collector-contrib:0.137.0
+        ports:
+        - containerPort: 4318
+        - containerPort: 4317
+        - containerPort: 8889
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
+        volumeMounts:
+        - name: config
+          mountPath: /etc/otel
+        - name: apm
+          mountPath: /etc/apm
+        args:
+        - --config=/etc/otel/config.yaml
+        - --config=/etc/apm/config.yaml
+      volumes:
+      - name: config
+        configMap:
+          name: otel-gateway
+      - name: apm
+        secret:
+          secretName: apm-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector
+  namespace: observability
+spec:
+  selector:
+    app: otel-collector
+  ports:
+  - name: http
+    port: 4318
+    targetPort: 4318
+  - name: otlp-grpc
+    port: 4317
+    targetPort: 4317
+  - name: metrics
+    port: 8889
+    targetPort: 8889
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-agent
+  namespace: observability
+data:
+  config.yaml: "receivers:\n  filelog:\n    include:\n    - /var/log/pods/*/*/*.log\n\
+    \    exclude:\n    - /var/log/pods/observability_otel-agent*/*/*.log\n    start_at:\
+    \ beginning\n    include_file_path: true\n    operators:\n    - type: container\n\
+    \      id: container-parser\nprocessors:\n  batch:\n    timeout: 5s\nexporters:\n\
+    \  otlp:\n    endpoint: otel-collector.observability:4317\n    tls:\n      insecure:\
+    \ true\nservice:\n  pipelines:\n    logs:\n      receivers:\n      - filelog\n\
+    \      processors:\n      - batch\n      exporters:\n      - otlp\n"
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: otel-agent
+  namespace: observability
+spec:
+  selector:
+    matchLabels:
+      app: otel-agent
+  template:
+    metadata:
+      labels:
+        app: otel-agent
+      annotations:
+        checksum/config: 4bcce411127a652247abc4fda3f8cac0bf6d402e302ad6011ecb906bc009deb2
+    spec:
+      containers:
+      - name: otel-agent
+        image: otel/opentelemetry-collector-contrib:0.137.0
+        ports:
+        - containerPort: 13133
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
+        volumeMounts:
+        - name: config
+          mountPath: /etc/otel
+        - name: logs
+          mountPath: /var/log/pods
+          readOnly: true
+        args:
+        - --config=/etc/otel/config.yaml
+        securityContext:
+          runAsUser: 0
+      volumes:
+      - name: config
+        configMap:
+          name: otel-agent
+      - name: logs
+        hostPath:
+          path: /var/log/pods
+      tolerations:
+      - operator: Exists
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tempo
+  namespace: observability
+data:
+  tempo.yaml: "compactor:\n  compaction:\n    block_retention: 24h\ndistributor:\n\
+    \  receivers:\n    otlp:\n      protocols:\n        grpc:\n          endpoint:\
+    \ 0.0.0.0:4317\n        http:\n          endpoint: 0.0.0.0:4318\nserver:\n  http_listen_port:\
+    \ 3200\nstorage:\n  trace:\n    backend: local\n    local:\n      path: /tmp/tempo/blocks\n\
+    \    wal:\n      path: /tmp/tempo/wal\n"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tempo
+  namespace: observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tempo
+  template:
+    metadata:
+      labels:
+        app: tempo
+      annotations:
+        checksum/config: ebbf438c08d8615f2b1a508cb5e285f1f64ad128108e5034a491696d61bd2e20
+    spec:
+      containers:
+      - name: tempo
+        image: grafana/tempo:2.9.0
+        ports:
+        - containerPort: 3200
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
+        volumeMounts:
+        - name: config
+          mountPath: /etc/tempo
+        args:
+        - -config.file=/etc/tempo/tempo.yaml
+      volumes:
+      - name: config
+        configMap:
+          name: tempo
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tempo
+  namespace: observability
+spec:
+  selector:
+    app: tempo
+  ports:
+  - name: http
+    port: 3200
+    targetPort: 3200
+  - name: grpc
+    port: 4317
+    targetPort: 4317

@@ -1,0 +1,21 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fase04-root
+  namespace: argocd
+spec:
+  project: default
+  sources:
+  - repoURL: http://git-http.argocd.svc.cluster.local/fase04.git
+    targetRevision: main
+    path: local/argocd
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true

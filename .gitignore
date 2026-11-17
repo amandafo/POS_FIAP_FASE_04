@@ -1,0 +1,40 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+*.tfvars
+!terraform.tfvars.example
+
+# Segredos e configuracoes locais
+.env
+.env.*
+!.env.example
+**/secrets.yaml
+**/*secret*.json
+credentials_aws_academy.txt
+
+# Python e testes
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.out
+coverage.xml
+
+# Builds
+dist/
+
+# Guia privado de implementacao
+GUIA_IMPLEMENTACAO_FASE_03_PRIVADO.md
+ROTEIRO_APRESENTACAO_FASE_03_PRIVADO.md
+TODO.md
+
+# Phase 4 runtime and evidence (may contain identifiers)
+.local/
+.local.env
