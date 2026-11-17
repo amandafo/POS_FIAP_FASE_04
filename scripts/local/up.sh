@@ -13,8 +13,9 @@ bash scripts/local/snapshot.sh
 terraform -chdir=infra-local init -input=false
 terraform -chdir=infra-local apply -auto-approve -input=false
 kubectl config use-context kind-togglemaster-local >/dev/null
+bash scripts/local/resources.sh
 bash scripts/local/secrets.sh
-docker build -t togglemaster/git-http:local local/git-http
+build_image -t togglemaster/git-http:local local/git-http
 kind load docker-image --name togglemaster-local togglemaster/git-http:local
 bash scripts/local/build.sh
 kubectl apply -f local/git-server.yaml

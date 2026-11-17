@@ -10,3 +10,11 @@ if [[ -f .local.env ]]; then
 fi
 mkdir -p .local/evidence .local/git
 export PYTHONUNBUFFERED=1
+
+# The installed Docker engine uses the classic builder, which honors these
+# per-build cgroup limits. Override budgets only in the ignored .local.env.
+build_image() {
+  docker build --memory="${PHASE4_BUILD_MEMORY:-2g}" \
+    --memory-swap="${PHASE4_BUILD_MEMORY_SWAP:-3g}" \
+    --cpu-period=100000 --cpu-quota="${PHASE4_BUILD_CPU_QUOTA:-200000}" "$@"
+}

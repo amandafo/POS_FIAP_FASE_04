@@ -1,8 +1,12 @@
 .PHONY: local-up local-down health e2e test test-go test-python lint lint-go lint-python sast sast-go sast-python sca terraform-fmt terraform-check
 
-.PHONY: phase4-up phase4-sync phase4-init phase4-open phase4-check phase4-e2e phase4-incident phase4-status
+.PHONY: phase4-up phase4-resume phase4-pause phase4-sync phase4-init phase4-open phase4-check phase4-e2e phase4-incident phase4-status
 phase4-up:
 	bash scripts/local/up.sh
+phase4-resume:
+	bash scripts/local/resume.sh
+phase4-pause:
+	bash scripts/local/pause.sh
 phase4-sync:
 	bash scripts/local/snapshot.sh
 	kubectl -n argocd annotate application fase04-root argocd.argoproj.io/refresh=hard --overwrite
