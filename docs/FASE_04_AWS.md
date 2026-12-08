@@ -123,6 +123,19 @@ Interfaces abertas somente em 127.0.0.1:
 A senha Grafana esta no arquivo privado `.local/aws/secrets.env`.
 O kubeconfig AWS e independente: `.local/aws/kubeconfig`.
 
+Para habilitar o APM, preencha `NEW_RELIC_LICENSE_KEY` em `.local.env` e escolha
+`NEW_RELIC_OTLP_ENDPOINT` conforme a regiao da conta. Execute `make aws-secrets`
+e, no contexto validado por `source scripts/aws/common.sh; assert_cluster`,
+execute `kubectl -n observability rollout restart deployment/otel-collector`.
+Aguarde o rollout, abra as portas e gere um novo E2E. Pesquise seu trace ID no
+New Relic e capture o trace e o Service Map. Com `NEW_RELIC_ACCOUNT_ID` e
+`NEW_RELIC_USER_API_KEY`, `bash scripts/aws/apm-check.sh` tambem consulta os
+cinco servicos daquele trace pelo NerdGraph.
+Depois de reiniciar o computador ou renovar a sessao Academy, `make aws-resume`
+valida a conta e o cluster existente, renova os Secrets, reinicia somente os
+dois consumidores das credenciais temporarias, reabre as portas e executa E2E.
+Ele nao cria um cluster substituto se o laboratorio tiver sido apagado.
+
 ## Encerramento
 
 Antes de destruir, exporte os prints e relatorios e confira o contexto/conta.

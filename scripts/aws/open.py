@@ -1,6 +1,7 @@
 """Open loopback-only EKS forwards, validating existing PID command lines."""
 import os
 import signal
+import socket
 import subprocess
 import time
 from pathlib import Path
@@ -21,5 +22,17 @@ for namespace, service, local, remote in targets:
     with (ports / (service + ".log")).open("w") as log:
         proc = subprocess.Popen(["kubectl", "-n", namespace, "port-forward", "--address=127.0.0.1", "service/" + service, f"{local}:{remote}"], stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     pidfile.write_text(str(proc.pid))
-time.sleep(2)
+deadline = time.monotonic() + 45
+pending = list(targets)
+while pending and time.monotonic() < deadline:
+    for target in pending[:]:
+        try:
+            with socket.create_connection(("127.0.0.1", target[2]), timeout=.5):
+                pending.remove(target)
+        except OSError:
+            pass
+    if pending:
+        time.sleep(1)
+if pending:
+    raise SystemExit("Portas indisponiveis: " + ", ".join(t[1] for t in pending) + "; consultar .local/aws/ports/*.log")
 print("Portas AWS: APIs 18001–18005, Grafana 23000, ArgoCD 18080, Prometheus 19090.")

@@ -77,3 +77,17 @@ spec:
     syncOptions:
     - CreateNamespace=true
     - ServerSideApply=true
+    - RespectIgnoreDifferences=true
+  ignoreDifferences:
+  - group: apps
+    kind: Deployment
+    name: flag-service
+    namespace: togglemaster
+    jsonPointers:
+    - /spec/template/metadata/annotations/togglemaster~1self-healing-at
+  - group: apps
+    kind: Deployment
+    name: evaluation-service
+    namespace: togglemaster
+    jsonPointers:
+    - /spec/replicas

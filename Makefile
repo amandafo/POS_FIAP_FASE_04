@@ -125,3 +125,6 @@ aws-pipeline:
 	bash scripts/aws/pipeline.sh
 aws-security:
 	bash scripts/aws/security.sh
+.PHONY: aws-resume
+aws-resume:
+	bash scripts/aws/resume.sh

@@ -25,6 +25,11 @@ apps = []
 for service in services:
     for kind in ("deployment", "service"):
         obj = yaml.safe_load(Path(f"gitops/apps/{service}/{kind}.yaml").read_text())
+        if kind == "service" and service == "evaluation-service":
+            # The Phase 3 base exposes a public LB. This lab uses loopback forwarding.
+            obj["spec"]["type"] = "ClusterIP"
+            obj["metadata"].pop("annotations", None)
+            obj["spec"]["ports"][0]["port"] = 8004
         if kind == "deployment":
             obj["spec"]["replicas"] = 1
             container = obj["spec"]["template"]["spec"]["containers"][0]
@@ -61,6 +66,11 @@ applications = list(yaml.safe_load_all(Path("local/argocd/applications.yaml").re
 for obj in applications:
     if obj["metadata"]["name"] == "togglemaster-local":
         obj["metadata"]["name"] = "togglemaster-aws"
+        obj["spec"]["ignoreDifferences"] = [
+            {"group": "apps", "kind": "Deployment", "name": "flag-service", "namespace": "togglemaster", "jsonPointers": ["/spec/template/metadata/annotations/togglemaster~1self-healing-at"]},
+            {"group": "apps", "kind": "Deployment", "name": "evaluation-service", "namespace": "togglemaster", "jsonPointers": ["/spec/replicas"]},
+        ]
+        obj["spec"]["syncPolicy"]["syncOptions"].append("RespectIgnoreDifferences=true")
     for source in obj["spec"].get("sources", []):
         if source.get("path") == "local/platform":
             source["path"] = "cloud/platform"

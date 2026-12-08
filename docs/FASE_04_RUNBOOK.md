@@ -70,3 +70,18 @@ O PostgreSQL usa PVC. SQS, Redis, DynamoDB, Loki e Tempo são efêmeros neste
 laboratório. Execute `make phase4-init` se o DynamoDB reiniciar. Destruir o cluster
 remove os dados e não toca em nenhuma conta AWS. O Terraform está em `infra-local/`;
 o Terraform AWS original permanece em `infra/`.
+## Operação no EKS
+
+No WSL, carregue `source scripts/aws/common.sh` e execute `assert_cluster`.
+Use `make aws-open` para acessar Grafana na porta 23000 e Alertmanager na 19093.
+Para a simulação no laboratório, execute `.local/venv/bin/python scripts/aws/incident.py`.
+O script injeta o marcador, aguarda o alerta e verifica a recuperação sem reinício
+manual.
+
+Na triagem, compare o fingerprint em `.local/aws/evidence/alert-firing.json`
+com o Alert Key no PagerDuty e com o log do receiver. Consulte
+`kubectl -n observability logs deployment/self-healing --since=10m` e
+`kubectl -n togglemaster rollout status deployment/flag-service`. Confirme o HTTP
+200 e execute o E2E após a recuperação. Se a automação falhar na simulação e o
+mesmo pod continuar de pé, retire o marcador para restaurar o serviço e registre
+a validação como falha.

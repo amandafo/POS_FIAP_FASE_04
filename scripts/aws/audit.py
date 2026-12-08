@@ -57,6 +57,8 @@ def gitops():
 
 
 def workloads():
+    services = command("kubectl", "-n", "togglemaster", "get", "services", "-o", "json")["items"]
+    assert all(s["spec"]["type"] == "ClusterIP" for s in services if s["metadata"]["name"] in expected), "Service de aplicacao exposto externamente"
     deployments = command("kubectl", "-n", "togglemaster", "get", "deployments", "-o", "json")["items"]
     ready = {d["metadata"]["name"] for d in deployments if d.get("status", {}).get("availableReplicas", 0) >= 1}
     for d in deployments:
@@ -100,10 +102,50 @@ def privileges():
     return must(len(role["rules"]) == 1 and role["rules"][0]["resourceNames"] == ["flag-service"] and set(role["rules"][0]["verbs"]) == {"get", "patch"}, "Automacao restrita ao Deployment flag-service, sem exclusao de recursos")
 
 
-for title, fn in [("Infraestrutura gerenciada", infrastructure), ("Terraform e state independente", terraform), ("GitOps e Helm", gitops), ("Aplicacoes e ECR", workloads), ("Metricas via Collector", metrics), ("Logs via Collector", logs), ("E2E e tracing", distributed_trace), ("Alerta e self-healing", incident), ("RBAC restrito", privileges)]:
+def dashboard():
+    visual = json.loads((OUT / "visual.json").read_text())["dashboard"]
+    return must(visual["verified"] and all((OUT / name).stat().st_size > 0 for name in visual["screenshots"]), "Dashboard AWS inspecionado com CPU, memoria, RPS, erros, latencia, alertas e logs")
+
+
+def security():
+    data = json.loads((OUT / "security.json").read_text())
+    images = json.loads((ROOT / ".local/aws/images.json").read_text())
+    return must(data["status"] == "PASS" and data["images"] == images, "Testes, lint, SAST e scans das seis imagens atuais aprovados")
+
+
+for title, fn in [("Infraestrutura gerenciada", infrastructure), ("Terraform e state independente", terraform), ("GitOps e Helm", gitops), ("Aplicacoes e ECR", workloads), ("Metricas via Collector", metrics), ("Logs via Collector", logs), ("E2E e tracing", distributed_trace), ("Alerta e self-healing", incident), ("RBAC restrito", privileges), ("Dashboard Grafana", dashboard), ("DevSecOps", security)]:
     run(title, fn)
-for title, detail in [("APM comercial", "Comprovar trace e Service Map reais no New Relic; Tempo nao substitui o requisito."), ("Dashboard e incidente visuais", "Capturar Grafana com dados atuais e conferir incidente AWS no PagerDuty.")]:
-    results.append({"requirement": title, "status": "PENDING", "detail": detail})
+visual_path = OUT / "visual.json"
+visual = json.loads(visual_path.read_text()) if visual_path.exists() else {}
+e2e_path = OUT / "e2e.json"
+current_trace = json.loads(e2e_path.read_text()).get("trace_id") if e2e_path.exists() else None
+apm = visual.get("new_relic", {})
+apm_proved = (
+    bool(current_trace)
+    and apm.get("trace_id") == current_trace
+    and expected <= set(apm.get("services", []))
+    and (OUT / "trace-newrelic.png").is_file()
+    and (OUT / "service-map-newrelic.png").is_file()
+)
+results.append({
+    "requirement": "APM comercial",
+    "status": "PASS" if apm_proved else "PENDING",
+    "detail": "Trace AWS e Service Map dos cinco servicos verificados no New Relic" if apm_proved else "Comprovar trace e Service Map reais no New Relic.",
+})
+incident_path = OUT / "incident.json"
+fingerprints = json.loads(incident_path.read_text()).get("alert_fingerprints", []) if incident_path.exists() else []
+pagerduty = visual.get("pagerduty_aws", {})
+incident_proved = (
+    pagerduty.get("alert_key") in fingerprints
+    and pagerduty.get("incident_id")
+    and pagerduty.get("status") == "resolved"
+    and (OUT / "pagerduty-aws.png").is_file()
+)
+results.append({
+    "requirement": "Incidente AWS no painel PagerDuty",
+    "status": "PASS" if incident_proved else "PENDING",
+    "detail": "Incidente resolvido e correlacionado pelo Alert Key no PagerDuty" if incident_proved else "Conferir no PagerDuty o incidente associado ao fingerprint do alerta AWS.",
+})
 results.append({"requirement": "Discord", "status": "DEFERRED", "detail": "Excluido da meta pelo usuario em 08/12; permanece requisito da atividade para a entrega posterior."})
 results.append({"requirement": "GitHub e gravacao do video", "status": "DEFERRED", "detail": "Publicacao e gravacao posteriores; preparar codigo local e roteiro de 10 minutos."})
 (OUT / "audit.json").write_text(json.dumps({"timestamp": datetime.now(timezone.utc).isoformat(), "results": results}, indent=2, ensure_ascii=False) + "\n")
