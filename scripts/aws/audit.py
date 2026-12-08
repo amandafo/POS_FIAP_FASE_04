@@ -1,4 +1,5 @@
 """Read live cloud state and current evidence; deferred items are explicit."""
+import argparse
 import json
 import os
 import subprocess
@@ -12,6 +13,9 @@ OUT = ROOT / ".local/aws/evidence"
 OUT.mkdir(parents=True, exist_ok=True)
 results = []
 expected = {"auth-service", "flag-service", "targeting-service", "evaluation-service", "analytics-service"}
+parser = argparse.ArgumentParser()
+parser.add_argument("--recorded-incident", action="store_true", help="Audit the recorded incident without injecting another failure.")
+args = parser.parse_args()
 
 
 def command(*args):
@@ -94,7 +98,19 @@ def distributed_trace():
 def incident():
     data = json.loads((OUT / "incident.json").read_text())
     age = (datetime.now(timezone.utc) - datetime.fromisoformat(data["finished_at"])).total_seconds()
-    return must(data["status"] == "PASS" and data["api_recovered"] and data["pagerduty_trigger_accepted"] and data["pagerduty_resolve_accepted"] and 0 <= age < 3600, "Incidente atual: alerta Firing, rollout automatico, API recuperada e Events API aceitando trigger/resolve")
+    must(data["status"] == "PASS" and data["api_recovered"] and data["pagerduty_trigger_accepted"] and data["pagerduty_resolve_accepted"], "Executar primeiro o teste de incidente")
+    if not args.recorded_incident:
+        return must(0 <= age < 3600, "Incidente registrado ha mais de uma hora. Execute o teste ou use --recorded-incident.")
+    original = set(data["original_pods"])
+    replacements = set(data["replacement_pods"])
+    fingerprints = set(data["alert_fingerprints"])
+    alerts = json.loads((OUT / "alert-firing.json").read_text())
+    events = [json.loads(line) for line in (OUT / "self-healing.log").read_text().splitlines() if line.startswith("{")]
+    for status in ("firing", "resolved"):
+        must(any(e.get("event") == "pagerduty_accepted" and e.get("status") == status and e.get("fingerprint") in fingerprints for e in events), "Evento PagerDuty sem correlacao: " + status)
+    must(any(e.get("event") == "rollout_restart" and e.get("deployment") == "flag-service" for e in events), "Rollout automatico ausente dos logs")
+    must(original and replacements and original.isdisjoint(replacements) and any(a.get("fingerprint") in fingerprints and a.get("status", {}).get("state") == "active" for a in alerts), "Alerta ativo ou troca de pod ausente da evidencia")
+    return "Incidente de " + data["finished_at"] + ": alerta ativo, rollout, API recuperada e trigger/resolve correlacionados"
 
 
 def privileges():
@@ -124,8 +140,8 @@ apm_proved = (
     bool(current_trace)
     and apm.get("trace_id") == current_trace
     and expected <= set(apm.get("services", []))
-    and (OUT / "trace-newrelic.png").is_file()
-    and (OUT / "service-map-newrelic.png").is_file()
+    and (OUT / "trace-newrelic.jpg").is_file()
+    and (OUT / "service-map-newrelic.jpg").is_file()
 )
 results.append({
     "requirement": "APM comercial",
