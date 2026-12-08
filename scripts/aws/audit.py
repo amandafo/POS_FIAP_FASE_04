@@ -15,7 +15,9 @@ results = []
 expected = {"auth-service", "flag-service", "targeting-service", "evaluation-service", "analytics-service"}
 parser = argparse.ArgumentParser()
 parser.add_argument("--recorded-incident", action="store_true", help="Audit the recorded incident without injecting another failure.")
+parser.add_argument("--with-discord", action="store_true", help="Audit the incident executed with --require-discord.")
 args = parser.parse_args()
+incident_out = OUT / "discord-incident" if args.with_discord else OUT
 
 
 def command(*args):
@@ -96,20 +98,23 @@ def distributed_trace():
 
 
 def incident():
-    data = json.loads((OUT / "incident.json").read_text())
+    data = json.loads((incident_out / "incident.json").read_text())
     age = (datetime.now(timezone.utc) - datetime.fromisoformat(data["finished_at"])).total_seconds()
     must(data["status"] == "PASS" and data["api_recovered"] and data["pagerduty_trigger_accepted"] and data["pagerduty_resolve_accepted"], "Executar primeiro o teste de incidente")
     if not args.recorded_incident:
-        return must(0 <= age < 3600, "Incidente registrado ha mais de uma hora. Execute o teste ou use --recorded-incident.")
+        must(0 <= age < 3600, "Incidente registrado ha mais de uma hora. Execute o teste ou use --recorded-incident.")
     original = set(data["original_pods"])
     replacements = set(data["replacement_pods"])
     fingerprints = set(data["alert_fingerprints"])
-    alerts = json.loads((OUT / "alert-firing.json").read_text())
-    events = [json.loads(line) for line in (OUT / "self-healing.log").read_text().splitlines() if line.startswith("{")]
+    alerts = json.loads((incident_out / "alert-firing.json").read_text())
+    events = [json.loads(line) for line in (incident_out / "self-healing.log").read_text().splitlines() if line.startswith("{")]
     for status in ("firing", "resolved"):
         must(any(e.get("event") == "pagerduty_accepted" and e.get("status") == status and e.get("fingerprint") in fingerprints for e in events), "Evento PagerDuty sem correlacao: " + status)
     must(any(e.get("event") == "rollout_restart" and e.get("deployment") == "flag-service" for e in events), "Rollout automatico ausente dos logs")
     must(original and replacements and original.isdisjoint(replacements) and any(a.get("fingerprint") in fingerprints and a.get("status", {}).get("state") == "active" for a in alerts), "Alerta ativo ou troca de pod ausente da evidencia")
+    if args.with_discord:
+        accepted = {e.get("status") for e in events if e.get("event") == "chatops_accepted"}
+        must(data.get("discord") == "ACCEPTED" and {"firing", "resolved"} <= accepted, "Discord nao confirmou abertura e resolucao")
     return "Incidente de " + data["finished_at"] + ": alerta ativo, rollout, API recuperada e trigger/resolve correlacionados"
 
 
@@ -119,8 +124,10 @@ def privileges():
 
 
 def dashboard():
+    health = fetch("http://127.0.0.1:23000/api/health")
+    must(health.get("database") == "ok", "Grafana indisponivel")
     visual = json.loads((OUT / "visual.json").read_text())["dashboard"]
-    return must(visual["verified"] and all((OUT / name).stat().st_size > 0 for name in visual["screenshots"]), "Dashboard AWS inspecionado com CPU, memoria, RPS, erros, latencia, alertas e logs")
+    return must(visual["verified"] and all((OUT / name).stat().st_size > 0 for name in visual["screenshots"]), "Grafana saudavel e capturas do dashboard AWS disponiveis")
 
 
 def security():
@@ -136,20 +143,26 @@ visual = json.loads(visual_path.read_text()) if visual_path.exists() else {}
 e2e_path = OUT / "e2e.json"
 current_trace = json.loads(e2e_path.read_text()).get("trace_id") if e2e_path.exists() else None
 apm = visual.get("new_relic", {})
-apm_proved = (
-    bool(current_trace)
-    and apm.get("trace_id") == current_trace
-    and expected <= set(apm.get("services", []))
+apm_map = (
+    expected <= set(apm.get("services", []))
     and (OUT / "trace-newrelic.jpg").is_file()
     and (OUT / "service-map-newrelic.jpg").is_file()
 )
+apm_proved = bool(current_trace) and apm.get("trace_id") == current_trace and apm_map
+apm_detail = "Trace AWS e Service Map dos cinco servicos verificados no New Relic"
+nrql_path = OUT / "newrelic-rehearsal.json"
+if args.with_discord and not apm_proved and nrql_path.is_file():
+    nrql = json.loads(nrql_path.read_text())
+    apm_proved = bool(current_trace) and nrql.get("trace_id") == current_trace and expected <= set(nrql.get("spans_by_service", {})) and apm_map
+    apm_detail = "Trace AWS atual dos cinco servicos confirmado por NRQL. Service Map preservado da execucao anterior."
 results.append({
     "requirement": "APM comercial",
     "status": "PASS" if apm_proved else "PENDING",
-    "detail": "Trace AWS e Service Map dos cinco servicos verificados no New Relic" if apm_proved else "Comprovar trace e Service Map reais no New Relic.",
+    "detail": apm_detail if apm_proved else "Comprovar trace e Service Map reais no New Relic.",
 })
-incident_path = OUT / "incident.json"
-fingerprints = json.loads(incident_path.read_text()).get("alert_fingerprints", []) if incident_path.exists() else []
+incident_path = incident_out / "incident.json"
+incident_data = json.loads(incident_path.read_text()) if incident_path.exists() else {}
+fingerprints = incident_data.get("alert_fingerprints", [])
 pagerduty = visual.get("pagerduty_aws", {})
 incident_proved = (
     pagerduty.get("alert_key") in fingerprints
@@ -157,14 +170,25 @@ incident_proved = (
     and pagerduty.get("status") == "resolved"
     and (OUT / "pagerduty-aws.png").is_file()
 )
+if args.with_discord:
+    verified_at = pagerduty.get("verified_at")
+    started_at = incident_data.get("started_at")
+    incident_proved = (
+        incident_proved and verified_at and started_at
+        and datetime.fromisoformat(verified_at) >= datetime.fromisoformat(started_at)
+    )
 results.append({
     "requirement": "Incidente AWS no painel PagerDuty",
     "status": "PASS" if incident_proved else "PENDING",
     "detail": "Incidente resolvido e correlacionado pelo Alert Key no PagerDuty" if incident_proved else "Conferir no PagerDuty o incidente associado ao fingerprint do alerta AWS.",
 })
-results.append({"requirement": "Discord", "status": "DEFERRED", "detail": "Excluido da meta pelo usuario em 08/12; permanece requisito da atividade para a entrega posterior."})
+if args.with_discord:
+    results.append({"requirement": "Discord", "status": "PASS" if any(r["requirement"] == "Alerta e self-healing" and r["status"] == "PASS" for r in results) else "FAIL", "detail": "Aceitacao das notificacoes FIRING e RESOLVED no teste de incidente com Discord."})
+else:
+    results.append({"requirement": "Discord", "status": "DEFERRED", "detail": "Execute incident.py --require-discord e rode a auditoria com --with-discord para verificar ChatOps."})
 results.append({"requirement": "GitHub e gravacao do video", "status": "DEFERRED", "detail": "Publicacao e gravacao posteriores; preparar codigo local e roteiro de 10 minutos."})
-(OUT / "audit.json").write_text(json.dumps({"timestamp": datetime.now(timezone.utc).isoformat(), "results": results}, indent=2, ensure_ascii=False) + "\n")
+audit_file = "audit-discord.json" if args.with_discord else "audit.json"
+(OUT / audit_file).write_text(json.dumps({"timestamp": datetime.now(timezone.utc).isoformat(), "results": results}, indent=2, ensure_ascii=False) + "\n")
 for result in results:
     print(f"[{result['status']}] {result['requirement']}: {result['detail']}")
 raise SystemExit(1 if any(r["status"] == "FAIL" for r in results) else 2 if any(r["status"] == "PENDING" for r in results) else 0)
