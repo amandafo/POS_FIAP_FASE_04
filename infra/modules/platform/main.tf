@@ -4,6 +4,7 @@ resource "helm_release" "argocd" {
   name             = "argocd"
   repository       = "https://argoproj.github.io/argo-helm"
   chart            = "argo-cd"
+  version          = var.argocd_chart_version
   namespace        = "argocd"
   create_namespace = true
   wait             = true
@@ -29,6 +30,7 @@ resource "helm_release" "external_secrets" {
   name             = "external-secrets"
   repository       = "https://charts.external-secrets.io"
   chart            = "external-secrets"
+  version          = var.external_secrets_chart_version
   namespace        = "external-secrets"
   create_namespace = true
   wait             = true
@@ -46,6 +48,7 @@ resource "helm_release" "metrics_server" {
   name             = "metrics-server"
   repository       = "https://kubernetes-sigs.github.io/metrics-server/"
   chart            = "metrics-server"
+  version          = var.metrics_server_chart_version
   namespace        = "kube-system"
   create_namespace = false
   wait             = true

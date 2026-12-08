@@ -1,0 +1,104 @@
+defaultRules:
+  create: true
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+grafana:
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  sidecar:
+    dashboards:
+      enabled: true
+      searchNamespace: ALL
+  additionalDataSources:
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    jsonData:
+      derivedFields:
+      - name: TraceID
+        matcherRegex: trace_id[^a-f0-9]+([a-f0-9]{32})
+        datasourceUid: tempo
+        url: $${__value.raw}
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    jsonData:
+      serviceMap:
+        datasourceUid: prometheus
+      nodeGraph:
+        enabled: true
+  resources:
+    requests:
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+prometheus:
+  prometheusSpec:
+    retention: 24h
+    resources:
+      requests:
+        memory: 256Mi
+      limits:
+        memory: 1Gi
+    additionalScrapeConfigs:
+    - job_name: otel-applications
+      static_configs:
+      - targets:
+        - otel-collector.observability:8889
+alertmanager:
+  alertmanagerSpec:
+    secrets:
+    - incident-config
+  config:
+    global:
+      resolve_timeout: 1m
+    route:
+      receiver: aws-responder
+      group_by:
+      - alertname
+      - service_name
+      group_wait: 10s
+      group_interval: 30s
+      repeat_interval: 15m
+      routes:
+      - receiver: 'null'
+        matchers:
+        - alertname="Watchdog"
+    receivers:
+    - name: 'null'
+    - name: aws-responder
+      webhook_configs:
+      - url: http://self-healing.observability:8080/alerts
+        send_resolved: true
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /etc/alertmanager/secrets/incident-config/WEBHOOK_TOKEN
+additionalPrometheusRulesMap:
+  togglemaster:
+    groups:
+    - name: togglemaster
+      rules:
+      - alert: ToggleMasterHighErrorRate
+        expr: sum(rate(app_http_requests_total{service_name="flag-service",status_code=~"5.."}[1m]))
+          / clamp_min(sum(rate(app_http_requests_total{service_name="flag-service"}[1m])),
+          0.001) > 0.05
+        for: 30s
+        labels:
+          severity: critical
+          service_name: flag-service
+        annotations:
+          summary: 'flag-service: mais de 5% de erros HTTP'
+          description: 'Verifique o trace no APM e logs no Loki. Runbook: docs/FASE_04_RUNBOOK.md'

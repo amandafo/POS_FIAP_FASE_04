@@ -40,7 +40,7 @@ def notify(alert, resolved):
         if not resolved:
             body["payload"] = {
                 "summary": summary,
-                "source": "togglemaster-local",
+                "source": os.getenv("INCIDENT_SOURCE", "togglemaster-local"),
                 "severity": "critical",
                 "custom_details": labels,
             }

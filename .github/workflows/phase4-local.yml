@@ -2,7 +2,7 @@ name: Phase 4 - Local DevSecOps
 on:
   pull_request:
   push:
-    branches: [main, fase-04-local]
+    branches: [main, fase-04-local, fase-04-aws]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,6 +23,11 @@ jobs:
         run: |
           terraform -chdir=infra-local init -backend=false -input=false
           bash scripts/local/check.sh
+          terraform -chdir=infra-aws init -backend=false -input=false
+          terraform -chdir=infra-aws fmt -check
+          terraform -chdir=infra-aws validate
+          kubectl kustomize cloud/platform > /tmp/phase4-aws.yaml
+          .local/venv/bin/ruff check scripts/aws
       - name: Lint and SAST
         run: |
           .local/venv/bin/pip install bandit

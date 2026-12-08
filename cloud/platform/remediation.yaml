@@ -1,0 +1,93 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: self-healing
+  namespace: observability
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: restart-flag-service
+  namespace: togglemaster
+rules:
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  resourceNames:
+  - flag-service
+  verbs:
+  - get
+  - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: self-healing
+  namespace: togglemaster
+subjects:
+- kind: ServiceAccount
+  name: self-healing
+  namespace: observability
+roleRef:
+  kind: Role
+  name: restart-flag-service
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: self-healing
+  namespace: observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: self-healing
+  template:
+    metadata:
+      labels:
+        app: self-healing
+    spec:
+      serviceAccountName: self-healing
+      containers:
+      - name: receiver
+        image: 027841727219.dkr.ecr.us-east-1.amazonaws.com/fase04/self-healing:e110b594982043c5f626
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8080
+        envFrom:
+        - secretRef:
+            name: incident-config
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            memory: 256Mi
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        env:
+        - name: INCIDENT_SOURCE
+          value: togglemaster-aws-fase04
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: self-healing
+  namespace: observability
+spec:
+  selector:
+    app: self-healing
+  ports:
+  - port: 8080
+    targetPort: 8080

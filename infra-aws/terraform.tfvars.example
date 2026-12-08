@@ -1,0 +1,13 @@
+aws_region          = "us-east-1"
+project_name        = "togglemaster"
+environment         = "fase04"
+eks_cluster_name    = "togglemaster-fase04"
+kubernetes_version  = "1.35"
+node_instance_types = ["t3.medium"]
+node_desired_size   = 2
+node_min_size       = 2
+node_max_size       = 2
+sqs_queue_name      = "togglemaster-fase04-events"
+dynamodb_table_name = "ToggleMasterFase04Analytics"
+service_names       = ["fase04/auth-service", "fase04/flag-service", "fase04/targeting-service", "fase04/evaluation-service", "fase04/analytics-service", "fase04/self-healing", "fase04/git-http"]
+install_platform    = false

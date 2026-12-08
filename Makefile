@@ -101,3 +101,27 @@ terraform-check:
 		--entrypoint sh \
 		$(TERRAFORM_IMAGE) \
 		-c 'terraform init -backend=false -input=false && terraform validate'
+.PHONY: aws-preflight aws-build aws-platform aws-secrets aws-init aws-sync aws-open aws-validate aws-check
+aws-preflight:
+	bash -c 'source scripts/aws/common.sh && assert_account && .local/venv/bin/python scripts/aws/preflight.py'
+aws-build:
+	bash scripts/aws/build.sh
+aws-platform:
+	bash scripts/aws/platform.sh
+aws-secrets:
+	bash scripts/aws/secrets.sh
+aws-init:
+	bash scripts/aws/init-data.sh
+aws-sync:
+	bash scripts/aws/sync.sh
+aws-open:
+	bash scripts/aws/open.sh
+aws-validate:
+	bash scripts/aws/validate.sh
+aws-check:
+	bash scripts/aws/check.sh
+.PHONY: aws-pipeline aws-security
+aws-pipeline:
+	bash scripts/aws/pipeline.sh
+aws-security:
+	bash scripts/aws/security.sh

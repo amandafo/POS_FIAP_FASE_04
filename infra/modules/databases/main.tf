@@ -2,15 +2,15 @@ locals {
   databases = {
     auth = {
       database_name = "auth_db"
-      secret_name   = "togglemaster/homolog/auth-db"
+      secret_name   = "${var.secret_prefix}/auth-db"
     }
     flag = {
       database_name = "flags_db"
-      secret_name   = "togglemaster/homolog/flag-db"
+      secret_name   = "${var.secret_prefix}/flag-db"
     }
     targeting = {
       database_name = "targeting_db"
-      secret_name   = "togglemaster/homolog/targeting-db"
+      secret_name   = "${var.secret_prefix}/targeting-db"
     }
   }
 
@@ -155,7 +155,7 @@ resource "aws_secretsmanager_secret_version" "database" {
 }
 
 resource "aws_secretsmanager_secret" "application" {
-  name                    = "togglemaster/homolog/application"
+  name                    = "${var.secret_prefix}/application"
   recovery_window_in_days = 0
   tags                    = var.tags
 }
