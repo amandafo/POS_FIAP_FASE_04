@@ -5,6 +5,17 @@ assert_account
 aws eks describe-cluster --name togglemaster-fase04 --query cluster.status --output text
 aws eks update-kubeconfig --name togglemaster-fase04 --region "$AWS_REGION" --kubeconfig "$KUBECONFIG" >/dev/null
 assert_cluster
+# After restarting the Academy lab, EC2 can be running before kubelets register.
+deadline=$((SECONDS + 180))
+nodes=$(kubectl get nodes -o name --request-timeout=15s)
+while [[ -z "$nodes" ]]; do
+  if (( SECONDS >= deadline )); then
+    printf '%s\n' 'Nenhum no se registrou no EKS em 3 minutos. Confira o node group e o console EC2 antes de renovar os Secrets ou alterar os workloads.' >&2
+    exit 1
+  fi
+  sleep 5
+  nodes=$(kubectl get nodes -o name --request-timeout=15s)
+done
 kubectl wait node --all --for=condition=Ready --timeout=300s
 bash scripts/aws/secrets.sh
 # Credential values are read from environment when these processes start.
