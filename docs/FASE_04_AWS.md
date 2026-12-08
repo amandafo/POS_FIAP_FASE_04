@@ -132,6 +132,16 @@ New Relic e capture o trace e o Service Map. Com `NEW_RELIC_ACCOUNT_ID` e
 `NEW_RELIC_USER_API_KEY`, `bash scripts/aws/apm-check.sh` tambem consulta os
 cinco servicos daquele trace pelo NerdGraph.
 
+Para testar o Discord, salve a URL de um webhook do canal de teste em
+`DISCORD_WEBHOOK_URL` no `.local.env`. No contexto AWS validado, execute
+`make aws-secrets`, reinicie `deployment/self-healing` no namespace
+`observability`, aguarde o rollout e execute `make aws-open`. O comando
+`.local/venv/bin/python scripts/aws/incident.py --require-discord` injeta a falha
+controlada e exige que o Discord aceite as notificações de abertura e resolução.
+As evidências ficam em `.local/aws/evidence/discord-incident/`. No canal,
+confira as mensagens `[FIRING]` e `[RESOLVED]` do `flag-service` e capture
+uma imagem sem mostrar a URL do webhook.
+
 Para fechar a matriz com um novo E2E e a prova de incidente já registrada,
 execute `.local/venv/bin/python scripts/aws/audit.py --recorded-incident` no
 contexto AWS. Esse modo revalida a correlação do alerta, os logs da automação

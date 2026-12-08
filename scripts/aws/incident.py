@@ -1,4 +1,5 @@
 """Inject a disposable failure and prove that the receiver replaces the pod."""
+import argparse
 import json
 import subprocess
 import time
@@ -7,7 +8,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
+parser = argparse.ArgumentParser()
+parser.add_argument("--require-discord", action="store_true", help="Require Discord to accept both incident notifications.")
+args = parser.parse_args()
 out = root / ".local/aws/evidence"
+if args.require_discord:
+    out /= "discord-incident"
 out.mkdir(parents=True, exist_ok=True)
 started = datetime.now(timezone.utc)
 start_text = started.isoformat().replace("+00:00", "Z")
@@ -26,6 +32,14 @@ def pods():
 def fetch(url):
     with urllib.request.urlopen(url, timeout=5) as response:
         return json.load(response)
+
+
+def receiver_events(logs):
+    for line in logs.splitlines():
+        try:
+            yield json.loads(line)
+        except ValueError:
+            continue
 
 
 original = pods()
@@ -60,12 +74,7 @@ try:
         assert response.status == 200
     logs = kubectl("-n", "observability", "logs", "deployment/self-healing", "--since-time=" + start_text)
     (out / "self-healing.log").write_text(logs)
-    events = []
-    for line in logs.splitlines():
-        try:
-            events.append(json.loads(line))
-        except ValueError:
-            pass
+    events = list(receiver_events(logs))
     assert any(e.get("event") == "rollout_restart" for e in events), "Pod mudou sem prova da acao do receiver"
     assert any(e.get("event") == "pagerduty_accepted" and e.get("status") == "firing" for e in events), "PagerDuty nao confirmou o trigger"
     assert alerts, "Alerta Firing nao foi capturado"
@@ -74,13 +83,19 @@ try:
     resolved = False
     for attempt in range(120):
         logs = kubectl("-n", "observability", "logs", "deployment/self-healing", "--since-time=" + start_text)
-        if any('"event": "pagerduty_accepted"' in line and '"status": "resolved"' in line for line in logs.splitlines()):
-            resolved = True
+        resolution_events = {e.get("event") for e in receiver_events(logs) if e.get("status") == "resolved"}
+        resolved = "pagerduty_accepted" in resolution_events
+        discord_finished = bool(resolution_events & {"chatops_accepted", "chatops_failed"})
+        if resolved and (not args.require_discord or discord_finished):
             break
         time.sleep(2)
     (out / "self-healing.log").write_text(logs)
     assert resolved, "API recuperou, mas resolucao do PagerDuty nao foi confirmada"
-    result = {"status": "PASS", "started_at": start_text, "finished_at": datetime.now(timezone.utc).isoformat(), "original_pods": sorted(original), "replacement_pods": sorted(replacements), "alert_fingerprints": sorted(fingerprints), "api_recovered": True, "pagerduty_trigger_accepted": True, "pagerduty_resolve_accepted": True, "discord": "DEFERRED_BY_USER", "pagerduty_incident_ui": "PENDING"}
+    discord_statuses = {e.get("status") for e in receiver_events(logs) if e.get("event") == "chatops_accepted"}
+    discord_accepted = {"firing", "resolved"} <= discord_statuses
+    if args.require_discord:
+        assert discord_accepted, "Discord nao aceitou ambas as notificacoes de alerta e resolucao"
+    result = {"status": "PASS", "started_at": start_text, "finished_at": datetime.now(timezone.utc).isoformat(), "original_pods": sorted(original), "replacement_pods": sorted(replacements), "alert_fingerprints": sorted(fingerprints), "api_recovered": True, "pagerduty_trigger_accepted": True, "pagerduty_resolve_accepted": True, "discord": "ACCEPTED" if discord_accepted else "UNVERIFIED", "pagerduty_incident_ui": "PENDING"}
     (out / "incident.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
 finally:
