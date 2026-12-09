@@ -31,8 +31,8 @@ coverage.xml
 dist/
 
 # Guia privado de implementacao
-GUIA_IMPLEMENTACAO_FASE_03_PRIVADO.md
-ROTEIRO_APRESENTACAO_FASE_03_PRIVADO.md
+GUIA_IMPLEMENTACAO_*_PRIVADO.md
+ROTEIRO_APRESENTACAO_*_PRIVADO.md
 TODO.md
 
 # Phase 4 runtime and evidence (may contain identifiers)

@@ -89,15 +89,15 @@ sca:
 		fs --scanners vuln --severity CRITICAL --exit-code 1 --skip-dirs .git /workspace
 
 terraform-fmt:
-	docker run --rm --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/workspace" -w /workspace/infra $(TERRAFORM_IMAGE) fmt -recursive
+	docker run --rm --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/workspace" -w /workspace/infra-aws $(TERRAFORM_IMAGE) fmt -recursive
 
 terraform-check:
-	docker run --rm --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/workspace" -w /workspace/infra $(TERRAFORM_IMAGE) fmt -check -recursive
+	docker run --rm --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/workspace" -w /workspace/infra-aws $(TERRAFORM_IMAGE) fmt -check -recursive
 	docker run --rm --user "$$(id -u):$$(id -g)" \
 		-e HOME=/tmp \
 		-e TF_DATA_DIR=/tmp/terraform-data \
 		-v "$(CURDIR):/workspace" \
-		-w /workspace/infra \
+		-w /workspace/infra-aws \
 		--entrypoint sh \
 		$(TERRAFORM_IMAGE) \
 		-c 'terraform init -backend=false -input=false && terraform validate'

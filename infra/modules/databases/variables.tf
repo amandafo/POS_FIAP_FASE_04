@@ -1,7 +1,7 @@
 variable "name_prefix" { type = string }
 variable "secret_prefix" {
   type    = string
-  default = "togglemaster/homolog"
+  default = "togglemaster/fase04"
 }
 variable "vpc_id" { type = string }
 variable "vpc_cidr" { type = string }

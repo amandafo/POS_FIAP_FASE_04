@@ -25,11 +25,6 @@ apps = []
 for service in services:
     for kind in ("deployment", "service"):
         obj = yaml.safe_load(Path(f"gitops/apps/{service}/{kind}.yaml").read_text())
-        if kind == "service" and service == "evaluation-service":
-            # The Phase 3 base exposes a public LB. This lab uses loopback forwarding.
-            obj["spec"]["type"] = "ClusterIP"
-            obj["metadata"].pop("annotations", None)
-            obj["spec"]["ports"][0]["port"] = 8004
         if kind == "deployment":
             obj["spec"]["replicas"] = 1
             container = obj["spec"]["template"]["spec"]["containers"][0]
@@ -83,6 +78,6 @@ root_app = yaml.safe_load(Path("local/root-application.yaml").read_text())
 root_app["metadata"]["name"] = "fase04-aws-root"
 root_app["spec"]["sources"][0]["path"] = "cloud/argocd"
 save(cloud / "root-application.yaml", [root_app])
-external = list(yaml.safe_load_all(Path("gitops/platform/external-secrets/application-secrets.yaml").read_text().replace("togglemaster/homolog", "togglemaster/fase04")))
+external = list(yaml.safe_load_all(Path("gitops/platform/external-secrets/application-secrets.yaml").read_text()))
 save(cloud / "external-secrets.yaml", external)
 print("Manifestos AWS preparados sem endpoints de emuladores locais.")

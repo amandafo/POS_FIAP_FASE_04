@@ -68,8 +68,8 @@ kubectl -n togglemaster exec deployment/flag-service -- rm -f /tmp/inject-failur
 
 O PostgreSQL usa PVC. SQS, Redis, DynamoDB, Loki e Tempo são efêmeros neste
 laboratório. Execute `make phase4-init` se o DynamoDB reiniciar. Destruir o cluster
-remove os dados e não toca em nenhuma conta AWS. O Terraform está em `infra-local/`;
-o Terraform AWS original permanece em `infra/`.
+remove os dados locais. Use `infra-local/` para Kind e `infra-aws/` para EKS.
+
 ## Operação no EKS
 
 No WSL, carregue `source scripts/aws/common.sh` e execute `assert_cluster`.

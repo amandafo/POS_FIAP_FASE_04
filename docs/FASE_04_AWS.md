@@ -1,22 +1,12 @@
 # Execucao da fase 4 na AWS
 
-## Escopo e controle
-
-Pasta: `/home/matheus/fiap/fase_04`. Branch local: `fase-04-aws`.
-Conta de laboratorio validada: `027841727219`, regiao `us-east-1`.
-A conta pessoal nao esta em uso. Nenhum push para GitHub foi realizado.
-
-O usuario autorizou executar a meta e usar os dois resets gratuitos e os creditos
-Codex disponiveis conforme necessario. Isso nao autoriza compras de novos creditos.
-O usuario excluiu o Discord dos criterios de conclusao desta meta em 08/12/2026;
-a notificacao ChatOps continua sendo requisito do enunciado para a entrega final.
-
 ## Infraestrutura
 
-`infra-aws/` e uma raiz Terraform independente. Reaproveita modulos em `infra/modules/`,
-com nomes de recursos e segredos `fase04`. O backend S3 usa chave
-`fase-04/lab/terraform.tfstate`, versionamento, criptografia e bloqueio publico.
-Nao usa o state da fase 3. O provider restringe a execucao a conta esperada.
+`infra-aws/` é a raiz Terraform do laboratório na região `us-east-1`.
+Ela usa módulos em `infra/modules/`, com nomes de recursos e segredos `fase04`.
+O backend S3 usa a chave `fase-04/lab/terraform.tfstate`, com versionamento,
+criptografia e bloqueio público. O provider restringe a execução à conta
+configurada para o laboratório.
 
 EKS 1.35 foi confirmado pela API AWS como STANDARD_SUPPORT em 08/12/2026.
 Tres nos t3.medium evitam saturar memoria e o limite de pods da instancia com
@@ -83,8 +73,6 @@ make aws-init
 make aws-sync
 ```
 
-Nao execute o gerador `scaffold-infra.py` sobre uma configuracao ja ajustada:
-ele serve a criacao inicial e sobrescreve os arquivos da raiz Terraform.
 `make aws-secrets` sincroniza as credenciais temporarias e os segredos de integracoes;
 depois da renovacao, reinicie evaluation-service e analytics-service para que leiam
 os novos valores de ambiente, usando o contexto AWS validado.

@@ -1,8 +1,6 @@
-# Optional: evidence capture and PDF generation (application dependencies are pinned per service).
+# Development checks and browser evidence capture.
 PyYAML>=6.0,<7
 pytest>=8,<10
 ruff>=0.14,<1
 bandit>=1.9,<2
 playwright>=1.56,<2
-reportlab>=4.4,<5
-pypdf>=6,<7

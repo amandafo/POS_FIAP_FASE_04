@@ -1,6 +1,27 @@
 # Testes de aceitação e cobertura do enunciado
 
-Execute no WSL, a partir de `~/fiap/fase_04`. Os scripts não acessam AWS.
+Execute no WSL, a partir de `~/fiap/fase_04`.
+
+## Laboratório AWS
+
+Com o cluster ativo, execute:
+
+```bash
+source scripts/aws/common.sh
+assert_cluster
+make aws-open
+.local/venv/bin/python scripts/aws/e2e.py
+.local/venv/bin/python -u scripts/aws/incident.py --require-discord
+.local/venv/bin/python scripts/aws/e2e.py
+```
+
+Confira o `PASS` do primeiro E2E, o disparo de `ToggleMasterHighErrorRate`,
+a troca do pod, a volta do HTTP 200 e o `PASS` da regressão. O script de
+incidente também confere a aceitação da abertura e da resolução pelas duas
+integrações. Os registros ficam em `.local/aws/evidence/`. Para preparar o
+ambiente consulte o [guia AWS](FASE_04_AWS.md).
+
+## Laboratório local
 
 O comando consolidado é `make phase4-validate`. Ele executa o pipeline, a prova
 real, a captura e as auditorias. Para repetir somente a validação de execução
@@ -33,7 +54,7 @@ externa não foi executada com dados reais e é registrada como PENDING.
 | Base cumulativa com cinco serviços | Testes Go/Python, health checks e deployments disponíveis |
 | IaC | Terraform validate e plan com exit code 0 / No changes |
 | DevSecOps | Ruff, gofmt, go vet, Bandit, gosec e Trivy em dependências e seis imagens |
-| CI | Workflow phase4-local.yml contém os mesmos gates; execução GitHub ainda depende de publicação |
+| CI | Workflow phase4-local.yml valida IaC, testes, segurança e imagens |
 | CD/GitOps | Pipeline local atualiza snapshot após gates; ArgoCD Synced e Healthy |
 | Helm no GitOps | Applications monitoring/loki/metrics-server apontam charts versionados |
 | Prometheus | Query real dos contadores HTTP dos quatro serviços com endpoints funcionais |
@@ -48,7 +69,6 @@ externa não foi executada com dados reais e é registrada como PENDING.
 | APM comercial e Service Map | Validação real na conta New Relic, conforme guia de integrações; pendente sem conta |
 | Incidente e ChatOps | Incidente real no PagerDuty e notificação real Discord; pendente sem contas |
 | Kubernetes gerenciado | Não atendido por Kind sem aceite do professor |
-| Relatório e vídeo | Relatório local gerado; revisão final e gravação de 10 min dependem das evidências externas |
 
 O E2E usa flags únicas para evitar cache e confirmar o fluxo completo. O teste de
 incidente mantém health checks saudáveis para provar que a ação corretiva veio
@@ -59,7 +79,7 @@ Em caso de interrupção, siga o procedimento de cancelamento do runbook.
 Não execute testes de incidente durante gravação de uma operação que precise
 permanecer disponível.
 
-Os scripts `capture.py` e `report.py` usam dependências de `requirements-dev.txt`:
+O script `capture.py` usa dependências de `requirements-dev.txt`:
 
 ```bash
 .local/venv/bin/pip install -r requirements-dev.txt
@@ -68,6 +88,6 @@ Os scripts `capture.py` e `report.py` usam dependências de `requirements-dev.tx
 # sudo .local/venv/bin/playwright install-deps chromium
 ```
 
-Não use prints da fase 3 para aprovar verificações da fase 4. Antes da publicação,
-revise os arquivos em `.local/evidence/` e copie apenas as evidências adequadas
-para uma pasta versionada. O arquivo de evidência não deve conter credenciais.
+Os resultados locais ficam em `.local/evidence/`. Confira as
+[evidências do vídeo de entrega](../README.md#evidências-da-gravação-final)
+para acompanhar a execução gravada na AWS.
