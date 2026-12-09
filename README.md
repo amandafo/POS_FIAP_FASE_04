@@ -2,6 +2,8 @@
 
 O ToggleMaster controla a liberação de funcionalidades por meio de *feature flags*. A Fase 4 acrescenta observabilidade distribuída, alertas e recuperação automatizada. A entrega executou os cinco microsserviços em Amazon EKS e validou o fluxo de avaliação de uma flag até a gravação do evento de analytics. O mesmo fluxo pode ser reproduzido em Kubernetes local com Kind.
 
+[Baixe o relatório de entrega em PDF](docs/RELATORIO_ENTREGA_FASE_04.pdf).
+
 [Assista ao vídeo da demonstração da Fase 4 no OneDrive](https://1drv.ms/v/c/9bd3dfa9a5995552/IQD__wyNCMeZTb2aVgDkvtJTAenKEJi5Ip_tX1VJbMofZ0k?e=IKljXP).
 
 ## Arquitetura da aplicação
